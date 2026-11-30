@@ -179,14 +179,18 @@ def load_llm_config() -> dict:
     return config
 
 def save_llm_config(updates: dict) -> dict:
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     current = load_llm_config()
     for k, v in updates.items():
         if v is not None:
             current[k] = v
     try:
-        LLM_CONFIG_FILE.write_text(json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8")
+        temp_file = LLM_CONFIG_FILE.with_suffix(".tmp")
+        temp_file.write_text(json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8")
+        temp_file.replace(LLM_CONFIG_FILE)
     except Exception as e:
         print(f"Error saving llm_config.json: {e}", flush=True)
+        raise IOError(f"Konnte llm_config.json auf dem Server nicht schreiben ({e}). Bitte Verzeichnisrechte auf {CONFIG_DIR} prüfen.") from e
     return current
 
 def get_llm_public_settings() -> dict:

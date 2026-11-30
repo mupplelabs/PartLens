@@ -25,7 +25,10 @@ const res = await fetch('/api/settings/llm', {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(settings)
 });
-if (!res.ok) throw new Error(`HTTP ${res.status}`);
+if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `HTTP ${res.status}`);
+}
 return res.json();
 },
 
@@ -87,7 +90,10 @@ async approveDatasetSample(split, sampleId) {
     const res = await fetch(`/api/dataset/sample/${encodeURIComponent(split)}/${encodeURIComponent(sampleId)}/approve`, {
         method: 'POST'
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+    }
     return res.json();
 },
 
@@ -96,7 +102,10 @@ async recommendSplit(classes = [], partMarkings = []) {
     if (classes.length) q.set('classes', classes.join(','));
     if (partMarkings.length) q.set('part_markings', partMarkings.join(','));
     const res = await fetch(`/api/dataset/recommend-split?${q.toString()}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+    }
     return res.json();
 },
 

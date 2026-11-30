@@ -222,6 +222,7 @@ async function saveLlmSettingsToStorage(showFeedback = true) {
             }
         } catch (netErr) {
             console.warn('Konnte Einstellungen nicht auf Server speichern:', netErr);
+            throw netErr;
         }
 
         updateOcrStatusChip();
@@ -421,6 +422,11 @@ if (geminiApiKey) {
     let keyDebounceTimer = null;
     geminiApiKey.addEventListener('input', () => {
         clearTimeout(keyDebounceTimer);
+        const statusSpan = document.getElementById('gemini-key-status');
+        if (statusSpan && geminiApiKey.value.trim().length > 0) {
+            statusSpan.innerText = '(Geändert – bitte unten speichern!)';
+            statusSpan.style.color = '#38bdf8';
+        }
         keyDebounceTimer = setTimeout(() => {
             if (autolabelProvider && autolabelProvider.value === 'gemini' && geminiApiKey.value.trim().length > 10) {
                 fetchGeminiModels();
@@ -430,6 +436,16 @@ if (geminiApiKey) {
     geminiApiKey.addEventListener('change', () => {
         if (autolabelProvider && autolabelProvider.value === 'gemini' && geminiApiKey.value.trim().length > 10) {
             fetchGeminiModels();
+        }
+    });
+}
+
+if (openaiApiKey) {
+    openaiApiKey.addEventListener('input', () => {
+        const openaiStatusSpan = document.getElementById('openai-key-status');
+        if (openaiStatusSpan && openaiApiKey.value.trim().length > 0) {
+            openaiStatusSpan.innerText = '(Geändert – bitte unten speichern!)';
+            openaiStatusSpan.style.color = '#38bdf8';
         }
     });
 }
@@ -729,9 +745,9 @@ async function fetchGeminiModels(preferredModel = null) {
                     customOpt.textContent = 'Eigenes Modell eingeben...';
                     autolabelModelSelect.appendChild(customOpt);
 
-                    // Bevorzugtes Modell auswählen (ignoriere ungültige oder experimentelle Altwerte)
+                    // Bevorzugtes Modell auswählen (ignoriere experimentelle Altwerte)
                     const target = preferredModel || localStorage.getItem(LLM_STORAGE_KEYS.MODEL_GEMINI) || localStorage.getItem(LLM_STORAGE_KEYS.MODEL);
-                    const isTargetValid = target && !target.includes('exp') && !target.startsWith('gemini-3.') && target.startsWith('gemini-');
+                    const isTargetValid = target && !target.includes('exp') && target.startsWith('gemini-');
                     const match = isTargetValid ? modelsList.find(m => (m.id || m) === target) : null;
                     if (match) {
                         autolabelModelSelect.value = match.id || match;
@@ -2228,47 +2244,85 @@ async function syncLlmSettingsWithServer() {
         const res = await CTApi.getLlmSettings();
         const s = res?.settings || res;
         if (s) {
+            // Server-Konfiguration ist die verbindliche Single Source of Truth fuer alle Clients
+            const prov = s.default_provider || s.provider || 'gemini';
+            const serverModel = s.default_model || (prov === 'gemini' ? s.gemini_model : (prov === 'ollama' ? s.ollama_model : s.openai_model));
+
             if (s.gemini_model) localStorage.setItem(LLM_STORAGE_KEYS.MODEL_GEMINI, s.gemini_model);
             if (s.openai_model) localStorage.setItem(LLM_STORAGE_KEYS.MODEL_OPENAI, s.openai_model);
             if (s.ollama_model) localStorage.setItem(LLM_STORAGE_KEYS.MODEL_OLLAMA, s.ollama_model);
+            if (serverModel) localStorage.setItem(LLM_STORAGE_KEYS.MODEL, serverModel);
+            if (prov) localStorage.setItem(LLM_STORAGE_KEYS.PROVIDER, prov);
 
-            const prov = s.default_provider || s.provider;
             if (prov && autolabelProvider) {
                 autolabelProvider.value = prov;
                 handleProviderChange(false);
             }
+
+            if (serverModel && autolabelModelSelect) {
+                const hasOpt = Array.from(autolabelModelSelect.options).some(o => o.value === serverModel);
+                if (!hasOpt && serverModel !== '__custom__') {
+                    const opt = document.createElement('option');
+                    opt.value = serverModel;
+                    opt.textContent = serverModel;
+                    autolabelModelSelect.insertBefore(opt, autolabelModelSelect.firstChild);
+                }
+                autolabelModelSelect.value = serverModel;
+            }
+
             if (s.openai_url && localUrl && (prov === 'openai' || prov === 'lmstudio')) {
                 localUrl.value = s.openai_url;
                 localStorage.setItem(LLM_STORAGE_KEYS.OPENAI_URL, s.openai_url);
+                localStorage.setItem(LLM_STORAGE_KEYS.LOCAL_URL, s.openai_url);
             } else if (s.ollama_url && localUrl && prov === 'ollama') {
                 localUrl.value = s.ollama_url;
                 localStorage.setItem(LLM_STORAGE_KEYS.OLLAMA_URL, s.ollama_url);
+                localStorage.setItem(LLM_STORAGE_KEYS.LOCAL_URL, s.ollama_url);
             } else if (s.custom_url && localUrl) {
                 localUrl.value = s.custom_url;
             }
             if (s.custom_model && autolabelModelCustom) {
                 autolabelModelCustom.value = s.custom_model;
             }
-            const hasGemini = s.has_gemini_key || s.gemini_api_key_set;
-            if (hasGemini && geminiApiKey) {
-                geminiApiKey.value = '';
-                geminiApiKey.placeholder = '•••••••••••••••• (Aktiv auf Server konfiguriert)';
-                const statusSpan = document.getElementById('gemini-key-status');
-                if (statusSpan) {
-                    statusSpan.innerText = 'Aktiv (Server)';
-                    statusSpan.style.color = '#10b981';
+
+            const hasGemini = Boolean(s.has_gemini_key || s.gemini_api_key_set);
+            const statusSpan = document.getElementById('gemini-key-status');
+            if (geminiApiKey) {
+                if (hasGemini) {
+                    geminiApiKey.value = '';
+                    geminiApiKey.placeholder = '•••••••••••••••• (Aktiv auf Server konfiguriert)';
+                    if (statusSpan) {
+                        statusSpan.innerText = 'Aktiv (Server)';
+                        statusSpan.style.color = '#10b981';
+                    }
+                } else {
+                    geminiApiKey.placeholder = 'AIzaSy... (oder Umgebungsvariable GEMINI_API_KEY)';
+                    if (statusSpan) {
+                        statusSpan.innerText = '(Kein Key auf Server)';
+                        statusSpan.style.color = '#f59e0b';
+                    }
                 }
             }
-            const hasOpenai = s.has_openai_key || s.openai_api_key_set;
-            if (hasOpenai && openaiApiKey) {
-                openaiApiKey.value = '';
-                openaiApiKey.placeholder = '•••••••••••••••• (Aktiv auf Server konfiguriert)';
-                const openaiStatusSpan = document.getElementById('openai-key-status');
-                if (openaiStatusSpan) {
-                    openaiStatusSpan.innerText = 'Aktiv (Server)';
-                    openaiStatusSpan.style.color = '#10b981';
+
+            const hasOpenai = Boolean(s.has_openai_key || s.openai_api_key_set);
+            const openaiStatusSpan = document.getElementById('openai-key-status');
+            if (openaiApiKey) {
+                if (hasOpenai) {
+                    openaiApiKey.value = '';
+                    openaiApiKey.placeholder = '•••••••••••••••• (Aktiv auf Server konfiguriert)';
+                    if (openaiStatusSpan) {
+                        openaiStatusSpan.innerText = 'Aktiv (Server)';
+                        openaiStatusSpan.style.color = '#10b981';
+                    }
+                } else {
+                    openaiApiKey.placeholder = 'sk-... (optional für lokale Server frei lassen)';
+                    if (openaiStatusSpan) {
+                        openaiStatusSpan.innerText = '(Optional / keiner gesetzt)';
+                        openaiStatusSpan.style.color = 'var(--muted)';
+                    }
                 }
             }
+
             if (s.options) {
                 setAutolabelFeatures(
                     s.options.detect_footprint ?? true,
@@ -2277,6 +2331,19 @@ async function syncLlmSettingsWithServer() {
                     false
                 );
             }
+
+            // Modelle direkt im Hintergrund für diesen Provider abrufen, damit neue Clients direkt einsatzbereit sind
+            if (prov === 'gemini') {
+                fetchGeminiModels(serverModel);
+            } else if (prov === 'openai' || prov === 'lmstudio' || prov === 'ollama') {
+                fetchLocalModels(prov, serverModel);
+            }
+
+            const headerSummary = document.getElementById('llm-active-summary-text');
+            if (headerSummary && serverModel) {
+                headerSummary.innerText = `${prov.toUpperCase()}: ${serverModel}`;
+            }
+
             updateLlmStatusChip();
         }
     } catch (err) {

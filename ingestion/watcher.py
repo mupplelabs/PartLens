@@ -156,8 +156,9 @@ def process_single_image(client: httpx.Client, file_path: Path, processed_dir: P
             f"{API_BASE_URL}/api/auto-label",
             json={
                 "image_base64": image_b64,
-                "enable_footprint": True,
-                "enable_subgroup": True
+                "detect_footprint": True,
+                "detect_part_marking": True,
+                "detect_ic_subgroup": True
             },
             timeout=180.0
         )

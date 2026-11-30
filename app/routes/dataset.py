@@ -21,8 +21,11 @@ from app.services.dataset_service import (
     delete_sample,
     delete_samples_bulk,
     approve_sample,
+    set_sample_review_status,
+    batch_set_review_status,
     recommend_split
 )
+from pydantic import BaseModel
 from app.services.coco import build_coco_instances
 
 router = APIRouter(prefix="/api/dataset", tags=["dataset"])
@@ -179,6 +182,30 @@ async def get_thumbnail(split: str, sample_id: str):
         '</svg>'
     )
     return Response(content=svg_fallback, media_type="image/svg+xml")
+
+class ReviewStatusRequest(BaseModel):
+    needs_review: bool
+
+class BatchReviewStatusRequest(BaseModel):
+    samples: list[dict]
+    needs_review: bool
+
+@router.post("/sample/{split}/{sample_id}/review-status")
+@router.post("/samples/{split}/{sample_id}/review-status")
+async def update_review_status_endpoint(split: str, sample_id: str, req: ReviewStatusRequest):
+    try:
+        return set_sample_review_status(split, sample_id, req.needs_review)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.post("/samples/batch-review-status")
+async def batch_review_status_endpoint(req: BatchReviewStatusRequest):
+    try:
+        return batch_set_review_status(req.samples, req.needs_review)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/sample/{split}/{sample_id}/approve")
 @router.post("/samples/{split}/{sample_id}/approve")

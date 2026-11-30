@@ -26,6 +26,7 @@ from app.routes.dataset import router as dataset_router
 from app.routes.autolabel import router as autolabel_router
 from app.routes.footprints import router as footprints_router
 from app.routes.import_data import router as import_router
+from app.routes.ingestion import router as ingestion_router, settings_router as ingestion_settings_router
 
 # Dataset-Verzeichnisse pruefen und vorbereiten
 init_dataset_structure()
@@ -65,6 +66,8 @@ app.include_router(dataset_router)
 app.include_router(autolabel_router)
 app.include_router(footprints_router)
 app.include_router(import_router)
+app.include_router(ingestion_router)
+app.include_router(ingestion_settings_router)
 
 # Statische Verzeichnisse mounten
 if DATASET_DIR.exists():

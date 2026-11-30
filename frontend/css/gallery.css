@@ -485,7 +485,33 @@
             background: #10b981;
         }
         .sample-status-bar.empty {
+            background: #71717a;
+        }
+        .sample-status-bar.needs-review {
             background: #f59e0b;
+        }
+
+        .sample-badge-review {
+            position: absolute;
+            top: 8px;
+            left: 36px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 7px;
+            font-size: 0.65rem;
+            font-weight: 700;
+            background: rgba(245, 158, 11, 0.95);
+            color: #000;
+            border-radius: 4px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+            z-index: 4;
+            cursor: pointer;
+            transition: transform 0.15s ease, background 0.15s ease;
+        }
+        .sample-badge-review:hover {
+            transform: scale(1.05);
+            background: #fbbf24;
         }
 
         .sample-card-body {

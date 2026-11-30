@@ -594,7 +594,7 @@ def delete_samples_bulk(items: list[dict]) -> dict:
         save_dataset_index_async()
     return {"success": True, "deleted_count": len(deleted_ids), "deleted_ids": deleted_ids, "stats": get_stats()}
 
-def approve_sample(split: str, sample_id: str) -> dict:
+def set_sample_review_status(split: str, sample_id: str, needs_review: bool) -> dict:
     global _cached_samples_data, _cached_stats
     clean_id = sample_id.replace(".jpg", "").replace(".jpeg", "").replace(".png", "").replace(".webp", "")
     meta_path = DATASET_DIR / "metadata" / split / f"{clean_id}.json"
@@ -605,11 +605,16 @@ def approve_sample(split: str, sample_id: str) -> dict:
     tags = set(meta_raw.get("tags", []))
     was_unreviewed = any("needs-review" in str(t).lower() for t in tags)
 
-    tags = {t for t in tags if "needs-review" not in str(t).lower()}
-    tags.add("verified")
-    meta_raw["tags"] = sorted(list(tags))
-    meta_raw["reviewed_at"] = int(time.time())
+    if needs_review:
+        tags.add("needs-review")
+        tags.discard("verified")
+        meta_raw["reviewed_at"] = None
+    else:
+        tags = {t for t in tags if "needs-review" not in str(t).lower()}
+        tags.add("verified")
+        meta_raw["reviewed_at"] = int(time.time())
 
+    meta_raw["tags"] = sorted(list(tags))
     meta_path.write_text(json.dumps(meta_raw, indent=2, ensure_ascii=False), encoding="utf-8")
 
     if _cached_samples_data is not None:
@@ -618,17 +623,41 @@ def approve_sample(split: str, sample_id: str) -> dict:
                 s["tags"] = meta_raw["tags"]
                 break
 
-    if was_unreviewed and _cached_stats is not None:
-        _cached_stats.unreviewed_count = max(0, _cached_stats.unreviewed_count - 1)
+    if _cached_stats is not None:
+        if needs_review and not was_unreviewed:
+            _cached_stats.unreviewed_count += 1
+        elif not needs_review and was_unreviewed:
+            _cached_stats.unreviewed_count = max(0, _cached_stats.unreviewed_count - 1)
 
     save_dataset_index_async()
     return {
         "success": True,
         "sample_id": clean_id,
         "split": split,
+        "needs_review": needs_review,
         "tags": meta_raw["tags"],
         "unreviewed_count": _cached_stats.unreviewed_count if _cached_stats else 0
     }
+
+def batch_set_review_status(samples: list[dict], needs_review: bool) -> dict:
+    updated = []
+    for item in samples:
+        s_split = item.get("split")
+        s_id = item.get("id")
+        if s_split and s_id:
+            try:
+                res = set_sample_review_status(s_split, s_id, needs_review)
+                updated.append(res)
+            except Exception as e:
+                print(f"Warning: could not update review status for {s_split}/{s_id}: {e}", flush=True)
+    return {
+        "success": True,
+        "updated_count": len(updated),
+        "unreviewed_count": _cached_stats.unreviewed_count if _cached_stats else 0
+    }
+
+def approve_sample(split: str, sample_id: str) -> dict:
+    return set_sample_review_status(split, sample_id, needs_review=False)
 
 def recommend_split(classes: list[str], part_markings: Optional[list[str]] = None) -> tuple[str, str, str, dict]:
     """

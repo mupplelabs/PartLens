@@ -17,6 +17,7 @@ CONFIG_DIR.mkdir(parents=True, exist_ok=True)
 
 DATASET_INDEX_FILE = DATASET_DIR / "dataset_index.json"
 LLM_CONFIG_FILE = CONFIG_DIR / "llm_config.json"
+INGESTION_CONFIG_FILE = CONFIG_DIR / "ingestion_config.json"
 FOOTPRINTS_CACHE_DIR = CACHE_DIR / "footprints"
 FOOTPRINTS_INDEX_FILE = CACHE_DIR / "footprints_index.json"
 
@@ -153,6 +154,55 @@ class LLMSettingsUpdate(BaseModel):
     ollama_url: Optional[str] = None
     lmstudio_url: Optional[str] = None
     options: Optional[dict] = None
+
+class IngestionSettingsUpdate(BaseModel):
+    quiet_period_sec: Optional[float] = None
+    max_wait_sec: Optional[float] = None
+    stability_delay_sec: Optional[float] = None
+    auto_label_enabled: Optional[bool] = None
+    default_split: Optional[str] = None
+    default_tags: Optional[list[str]] = None
+    detect_footprint: Optional[bool] = None
+    detect_part_marking: Optional[bool] = None
+    detect_ic_subgroup: Optional[bool] = None
+
+# Server-side Ingestion Configuration Storage
+def load_ingestion_config() -> dict:
+    default_config = {
+        "quiet_period_sec": float(os.environ.get("INGESTION_QUIET_PERIOD_SEC", "300.0")),
+        "max_wait_sec": float(os.environ.get("INGESTION_MAX_WAIT_SEC", "900.0")),
+        "stability_delay_sec": float(os.environ.get("FILE_STABILITY_DELAY_SEC", "10.0")),
+        "auto_label_enabled": True,
+        "default_split": "train",
+        "default_tags": [t.strip() for t in os.environ.get("DEFAULT_TAGS", "needs-review,watch-import").split(",") if t.strip()],
+        "detect_footprint": True,
+        "detect_part_marking": True,
+        "detect_ic_subgroup": True
+    }
+    if INGESTION_CONFIG_FILE.exists():
+        try:
+            saved = json.loads(INGESTION_CONFIG_FILE.read_text(encoding="utf-8"))
+            for k, v in saved.items():
+                if v is not None:
+                    default_config[k] = v
+        except Exception as e:
+            print(f"Warning: could not read ingestion_config.json: {e}", flush=True)
+    return default_config
+
+def save_ingestion_config(updates: dict) -> dict:
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    current = load_ingestion_config()
+    for k, v in updates.items():
+        if v is not None:
+            current[k] = v
+    try:
+        temp_file = INGESTION_CONFIG_FILE.with_suffix(".tmp")
+        temp_file.write_text(json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8")
+        temp_file.replace(INGESTION_CONFIG_FILE)
+    except Exception as e:
+        print(f"Error saving ingestion_config.json: {e}", flush=True)
+        raise IOError(f"Konnte ingestion_config.json auf dem Server nicht schreiben ({e}).") from e
+    return current
 
 # Server-side LLM Configuration Storage
 def load_llm_config() -> dict:

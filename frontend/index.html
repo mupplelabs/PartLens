@@ -18,12 +18,12 @@
         })();
     </script>
     <title>PartLens – Visual Part-DB & YOLO Studio</title>
-    <link rel="stylesheet" href="/frontend/css/base.css?v=2.9.23">
-    <link rel="stylesheet" href="/frontend/css/layout.css?v=2.9.23">
-    <link rel="stylesheet" href="/frontend/css/components.css?v=2.9.23">
-    <link rel="stylesheet" href="/frontend/css/studio.css?v=2.9.23">
-    <link rel="stylesheet" href="/frontend/css/gallery.css?v=2.9.23">
-    <link rel="stylesheet" href="/frontend/css/modals.css?v=2.9.23">
+    <link rel="stylesheet" href="/frontend/css/base.css?v=2.9.24">
+    <link rel="stylesheet" href="/frontend/css/layout.css?v=2.9.24">
+    <link rel="stylesheet" href="/frontend/css/components.css?v=2.9.24">
+    <link rel="stylesheet" href="/frontend/css/studio.css?v=2.9.24">
+    <link rel="stylesheet" href="/frontend/css/gallery.css?v=2.9.24">
+    <link rel="stylesheet" href="/frontend/css/modals.css?v=2.9.24">
 </head>
 <body class="view-studio-active">
 
@@ -197,6 +197,24 @@
                             </button>
                             <button id="tab-webcam" class="btn-tool" style="padding: 5px 8px;" type="button" title="Webcam Stream" data-i18n-title="canvas.tab_webcam_title">
                                 <svg class="tool-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Studio Review-Queue Top Banner (erscheint nur wenn ein unüberprüftes Sample geöffnet ist) -->
+                    <div id="studio-review-banner" style="display: none; background: rgba(245, 158, 11, 0.12); border-bottom: 1px solid rgba(245, 158, 11, 0.35); padding: 8px 16px; align-items: center; justify-content: space-between; gap: 12px; z-index: 10;">
+                        <div style="display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--amber);">
+                            <span class="live-dot" style="width: 8px; height: 8px; background: var(--amber); box-shadow: 0 0 6px var(--amber);"></span>
+                            <strong>Review-Queue:</strong>
+                            <span id="studio-review-banner-text">KI-Entwurf aus Batch-Import – bitte Bounding-Boxes &amp; Klassen prüfen.</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <button type="button" id="btn-studio-approve-next" class="btn btn-primary" style="padding: 5px 12px; font-size: 0.78rem; font-weight: 700; background: #10b981; border-color: #10b981; display: inline-flex; align-items: center; gap: 6px;">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                                <span>Freigeben &amp; Nächstes (Enter)</span>
+                            </button>
+                            <button type="button" id="btn-studio-skip-next" class="btn btn-tool" style="padding: 5px 10px; font-size: 0.78rem;" title="Dieses Sample überspringen und nächstes ungesichtetes laden">
+                                <span>Überspringen</span>
                             </button>
                         </div>
                     </div>
@@ -796,6 +814,10 @@
                                 <button id="unload-active-sample-btn" type="button" class="btn btn-secondary" style="font-size: 0.7rem; padding: 3px 8px; flex: 1; justify-content: center;" title="Verknüpfung lösen und als neues Sample behandeln" data-i18n-title="curation.unload_sample_title">
                                     <span data-i18n="curation.unload_sample">Als neues Bild behandeln</span>
                                 </button>
+                                <button id="toggle-active-sample-review-btn" type="button" class="btn btn-secondary" style="font-size: 0.7rem; padding: 3px 8px; flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 4px;" title="Status als unüberprüft / geprüft umschalten">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                                    <span id="toggle-active-sample-review-text">Review (TODO)</span>
+                                </button>
                             </div>
                         </div>
 
@@ -1011,6 +1033,14 @@
                     </div>
                     <div class="batch-actions-group">
                         <button id="batch-select-all-btn" class="btn btn-sm btn-tool" type="button" title="Alle gefilterten Samples auswählen oder abwählen" data-i18n="gallery.batch_select_all" data-i18n-title="gallery.batch_select_all_title">Alle auswählen</button>
+                        <button id="batch-mark-review-btn" class="btn btn-sm btn-tool" type="button" disabled title="Ausgewählte Samples für Review / TODO vormerken" style="display: inline-flex; align-items: center; gap: 4px; border-color: rgba(245, 158, 11, 0.4); color: var(--amber);">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                            <span>Review (TODO)</span>
+                        </button>
+                        <button id="batch-mark-verified-btn" class="btn btn-sm btn-tool" type="button" disabled title="Ausgewählte Samples als geprüft freigeben" style="display: inline-flex; align-items: center; gap: 4px; border-color: rgba(16, 185, 129, 0.4); color: #10b981;">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                            <span>Freigeben</span>
+                        </button>
                         <button id="batch-delete-btn" class="btn btn-sm btn-danger" type="button" disabled title="Ausgewählte Samples löschen" data-i18n-title="gallery.batch_delete_title" style="display: inline-flex; align-items: center; gap: 4px;">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                             <span data-i18n="gallery.btn_delete_selected">Löschen</span>
@@ -1197,6 +1227,103 @@
                 </div>
 
                 <!-- =====================================================================
+                     BATCH INGESTION & WATCH-FOLDER CARD
+                     ===================================================================== -->
+                <div class="inspector-card" id="ingestion-settings-card">
+                    <div class="card-header-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <span class="card-title" style="display: flex; align-items: center; gap: 6px;">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><polyline points="12 11 12 17 15 14"/></svg>
+                            <span data-i18n="settings.ingest_card_title">Batch-Ingestion &amp; Watch-Folder</span>
+                        </span>
+                        <span id="ingestion-status-badge" style="font-size: 0.72rem; color: var(--text-secondary); font-weight: 600; display: flex; align-items: center; gap: 4px;">
+                            <span class="live-dot" id="ingestion-status-dot" style="width: 7px; height: 7px; background: var(--muted);"></span>
+                            <span id="ingestion-status-text">Prüfe Status...</span>
+                        </span>
+                    </div>
+
+                    <div id="ingestion-offline-banner" style="display: none; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.78rem; color: var(--amber); line-height: 1.4;">
+                        <strong>Ingestion-Container offline:</strong> Der Sidecar-Dienst <code>partlens-ingestion</code> ist aktuell nicht aktiv. Starten Sie den Dienst in Docker Compose, um automatisierte Ordnerüberwachung zu nutzen.
+                    </div>
+
+                    <div id="ingestion-live-stats" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px;">
+                        <div style="background: var(--surface-hover); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);">
+                            <div style="font-size: 0.7rem; color: var(--muted);" data-i18n="settings.ingest_pending">Wartende Dateien</div>
+                            <div id="ingest-stat-pending" style="font-size: 1.1rem; font-weight: 700; color: var(--text);">0</div>
+                        </div>
+                        <div style="background: var(--surface-hover); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);">
+                            <div style="font-size: 0.7rem; color: var(--muted);" data-i18n="settings.ingest_processed">Verarbeitet (Sitzung)</div>
+                            <div id="ingest-stat-processed" style="font-size: 1.1rem; font-weight: 700; color: var(--accent);">0</div>
+                        </div>
+                        <div style="background: var(--surface-hover); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);">
+                            <div style="font-size: 0.7rem; color: var(--muted);" data-i18n="settings.ingest_last_batch">Letzter Batch</div>
+                            <div id="ingest-stat-last-batch" style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); margin-top: 3px;">–</div>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; flex-direction: column; gap: 12px;">
+                        <label class="checkbox-label" style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" id="ingest-auto-label" checked style="accent-color: var(--accent);" />
+                            <span style="font-weight: 600;" data-i18n="settings.ingest_auto_label">Automatisches KI-Labeling für neue Bilder durchführen</span>
+                        </label>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+                            <div>
+                                <label class="field-label" for="ingest-quiet-period" data-i18n="settings.ingest_quiet_period">Ruhezeit / Debounce (Sek.):</label>
+                                <input type="number" id="ingest-quiet-period" min="10" max="3600" value="300" style="padding: 6px 10px; font-size: 0.82rem;" />
+                                <small style="font-size: 0.68rem; color: var(--muted); display: block; margin-top: 2px;" data-i18n="settings.ingest_quiet_hint">Wartezeit nach letzter Datei</small>
+                            </div>
+                            <div>
+                                <label class="field-label" for="ingest-max-wait" data-i18n="settings.ingest_max_wait">Max. Wartezeit (Sek.):</label>
+                                <input type="number" id="ingest-max-wait" min="30" max="7200" value="900" style="padding: 6px 10px; font-size: 0.82rem;" />
+                                <small style="font-size: 0.68rem; color: var(--muted); display: block; margin-top: 2px;" data-i18n="settings.ingest_max_wait_hint">Spätester Batch-Start</small>
+                            </div>
+                            <div>
+                                <label class="field-label" for="ingest-stability" data-i18n="settings.ingest_stability">Stabilitätsprüfung (Sek.):</label>
+                                <input type="number" id="ingest-stability" min="2" max="60" value="10" style="padding: 6px 10px; font-size: 0.82rem;" />
+                                <small style="font-size: 0.68rem; color: var(--muted); display: block; margin-top: 2px;" data-i18n="settings.ingest_stability_hint">Dateiübertragung abwarten</small>
+                            </div>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 10px;">
+                            <div>
+                                <label class="field-label" for="ingest-default-split" data-i18n="settings.ingest_split">Standard-Split:</label>
+                                <select id="ingest-default-split" style="padding: 6px 10px; font-size: 0.82rem;">
+                                    <option value="train" selected>Train (Training)</option>
+                                    <option value="val">Val (Validierung)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="field-label" for="ingest-default-tags" data-i18n="settings.ingest_tags">Standard-Tags (kommagetrennt):</label>
+                                <input type="text" id="ingest-default-tags" value="needs-review, watch-import" style="padding: 6px 10px; font-size: 0.82rem;" />
+                            </div>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 4px;">
+                            <label class="checkbox-label" style="display: flex; align-items: center; gap: 8px; font-size: 0.78rem; background: var(--surface-hover); padding: 6px 10px; border-radius: 6px; cursor: pointer;">
+                                <input type="checkbox" id="ingest-opt-footprint" checked style="accent-color: var(--accent);" />
+                                <span>Bauform / Footprints ermitteln</span>
+                            </label>
+                            <label class="checkbox-label" style="display: flex; align-items: center; gap: 8px; font-size: 0.78rem; background: var(--surface-hover); padding: 6px 10px; border-radius: 6px; cursor: pointer;">
+                                <input type="checkbox" id="ingest-opt-marking" checked style="accent-color: var(--accent);" />
+                                <span>Beschriftung (OCR) ablesen</span>
+                            </label>
+                            <label class="checkbox-label" style="display: flex; align-items: center; gap: 8px; font-size: 0.78rem; background: var(--surface-hover); padding: 6px 10px; border-radius: 6px; cursor: pointer;">
+                                <input type="checkbox" id="ingest-opt-subgroup" checked style="accent-color: var(--accent);" />
+                                <span>IC-Subgruppen klassifizieren</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div style="border-top: 1px solid var(--border); padding-top: 12px; margin-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                        <div id="ingest-save-feedback" style="font-size: 0.8rem; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 6px;"></div>
+                        <button type="button" id="btn-save-ingest-settings" class="btn btn-primary" style="padding: 8px 16px; font-weight: 700; font-size: 0.82rem; display: inline-flex; align-items: center; gap: 6px;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                            <span data-i18n="settings.btn_save_ingest">Ingestion-Einstellungen speichern</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- =====================================================================
                      TOKEN USAGE & LLM TELEMETRY CARD
                      ===================================================================== -->
                 <div class="inspector-card" id="token-usage-card">
@@ -1307,6 +1434,9 @@
             </span>
             <span class="status-chip" id="chip-ocr" title="Aktive optische Zeichenerkennungs-Engine (Klick öffnet Einstellungen)" data-i18n-title="footer.ocr_title" style="cursor: pointer;">
                 <span class="chip-dot"></span>OCR: <span class="chip-val" id="chip-ocr-val">Prüfe...</span>
+            </span>
+            <span class="status-chip" id="chip-ingestion" title="Batch-Ingestion Watch-Folder Status (Klick öffnet Einstellungen)" data-i18n-title="footer.ingest_title" style="cursor: pointer; display: none;">
+                <span class="chip-dot"></span>Ingest: <span class="chip-val" id="chip-ingest-val">Offline</span>
             </span>
             <span class="status-chip standby" id="chip-clip" title="Lokales CLIP-Modell (Xenova) wird bei Bedarf on-demand geladen" data-i18n-title="footer.clip_title">
                 <span class="chip-dot"></span>CLIP: <span class="chip-val" id="chip-clip-val">Standby</span>
@@ -1780,20 +1910,24 @@
     </div>
 
 
+    <!-- Real-Time Ingestion & System Toast Notification Container -->
+    <div id="toast-container" style="position: fixed; bottom: 36px; right: 20px; z-index: 10000; display: flex; flex-direction: column; gap: 8px; pointer-events: none;"></div>
+
     <!-- PartLens Modular Scripts -->
-    <script src="/frontend/js/i18n.js?v=2.9.23"></script>
-    <script src="/frontend/js/state.js?v=2.9.23"></script>
-    <script src="/frontend/js/api.js?v=2.9.23"></script>
-    <script src="/frontend/js/analysis.js?v=2.9.23"></script>
-    <script src="/frontend/js/resistor.js?v=2.9.23"></script>
-    <script src="/frontend/js/canvas.js?v=2.9.23"></script>
-    <script src="/frontend/js/boxes.js?v=2.9.23"></script>
-    <script src="/frontend/js/footprints.js?v=2.9.23"></script>
-    <script src="/frontend/js/autolabel.js?v=2.9.23"></script>
-    <script src="/frontend/js/gallery.js?v=2.9.23"></script>
-    <script src="/frontend/js/import_modal.js?v=2.9.23"></script>
-    <script src="/frontend/js/export.js?v=2.9.23"></script>
-    <script src="/frontend/js/webcam.js?v=2.9.23"></script>
-    <script src="/frontend/js/app.js?v=2.9.23"></script>
+    <script src="/frontend/js/i18n.js?v=2.9.24"></script>
+    <script src="/frontend/js/state.js?v=2.9.24"></script>
+    <script src="/frontend/js/api.js?v=2.9.24"></script>
+    <script src="/frontend/js/analysis.js?v=2.9.24"></script>
+    <script src="/frontend/js/resistor.js?v=2.9.24"></script>
+    <script src="/frontend/js/canvas.js?v=2.9.24"></script>
+    <script src="/frontend/js/boxes.js?v=2.9.24"></script>
+    <script src="/frontend/js/footprints.js?v=2.9.24"></script>
+    <script src="/frontend/js/autolabel.js?v=2.9.24"></script>
+    <script src="/frontend/js/ingestion.js?v=2.9.24"></script>
+    <script src="/frontend/js/gallery.js?v=2.9.24"></script>
+    <script src="/frontend/js/import_modal.js?v=2.9.24"></script>
+    <script src="/frontend/js/export.js?v=2.9.24"></script>
+    <script src="/frontend/js/webcam.js?v=2.9.24"></script>
+    <script src="/frontend/js/app.js?v=2.9.24"></script>
 </body>
 </html>

@@ -139,6 +139,57 @@ return res.json();
 async abortImport() {
 const res = await fetch('/api/dataset/import/abort', { method: 'POST' });
 return res.json();
+},
+
+async getIngestionStatus() {
+const res = await fetch('/api/ingestion/status');
+if (!res.ok) throw new Error(`HTTP ${res.status}`);
+return res.json();
+},
+
+async getIngestionSettings() {
+const res = await fetch('/api/settings/ingestion');
+if (!res.ok) throw new Error(`HTTP ${res.status}`);
+return res.json();
+},
+
+async saveIngestionSettings(settings) {
+const res = await fetch('/api/settings/ingestion', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(settings)
+});
+if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `HTTP ${res.status}`);
+}
+return res.json();
+},
+
+async setSampleReviewStatus(split, sampleId, needsReview) {
+const res = await fetch(`/api/dataset/sample/${encodeURIComponent(split)}/${encodeURIComponent(sampleId)}/review-status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ needs_review: needsReview })
+});
+if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `HTTP ${res.status}`);
+}
+return res.json();
+},
+
+async batchSetReviewStatus(samples, needsReview) {
+const res = await fetch('/api/dataset/samples/batch-review-status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ samples, needs_review: needsReview })
+});
+if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `HTTP ${res.status}`);
+}
+return res.json();
 }
 };
 window.CTApi = CTApi;

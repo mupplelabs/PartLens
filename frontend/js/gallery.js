@@ -108,6 +108,8 @@ function updateBatchBar() {
     const countEl = document.getElementById('batch-selected-count');
     const labelEl = document.getElementById('batch-selection-label');
     const delBtn = document.getElementById('batch-delete-btn');
+    const markReviewBtn = document.getElementById('batch-mark-review-btn');
+    const markVerifiedBtn = document.getElementById('batch-mark-verified-btn');
     const selectAllBtn = document.getElementById('batch-select-all-btn');
     const count = selectedSampleKeys.size;
     if (countEl) countEl.textContent = count;
@@ -118,9 +120,9 @@ function updateBatchBar() {
             ? (window.t ? window.t('gallery.selected_short') : 'gewählt')
             : (window.t ? window.t('gallery.selected_long') : 'ausgewählt');
     }
-    if (delBtn) {
-        delBtn.disabled = count === 0;
-    }
+    if (delBtn) delBtn.disabled = count === 0;
+    if (markReviewBtn) markReviewBtn.disabled = count === 0;
+    if (markVerifiedBtn) markVerifiedBtn.disabled = count === 0;
     if (selectAllBtn && galleryFilteredSamples) {
         const allSelected = galleryFilteredSamples.length > 0 && galleryFilteredSamples.every(s => selectedSampleKeys.has(`${s.split}:${s.id}`));
         if (isMobile) {
@@ -205,6 +207,96 @@ async function batchDeleteSelectedSamples() {
         updateBatchBar();
     }
 }
+
+async function batchSetReviewStatusSelected(needsReview) {
+    const count = selectedSampleKeys.size;
+    if (count === 0) return;
+    const samplesToUpdate = Array.from(selectedSampleKeys).map(k => {
+        const parts = k.split(':');
+        return { split: parts[0], id: parts[1] };
+    });
+
+    const markReviewBtn = document.getElementById('batch-mark-review-btn');
+    const markVerifiedBtn = document.getElementById('batch-mark-verified-btn');
+    if (markReviewBtn) markReviewBtn.disabled = true;
+    if (markVerifiedBtn) markVerifiedBtn.disabled = true;
+
+    try {
+        await CTApi.batchSetReviewStatus(samplesToUpdate, needsReview);
+        samplesToUpdate.forEach(item => {
+            const cached = cachedGallerySamples.find(s => s.id === item.id && s.split === item.split);
+            if (cached) {
+                cached.tags = (cached.tags || []).filter(t => t !== 'needs-review');
+                if (needsReview) {
+                    cached.tags.push('needs-review');
+                    cached.tags = cached.tags.filter(t => t !== 'verified');
+                } else {
+                    cached.tags.push('verified');
+                }
+            }
+        });
+        const unreviewedCount = cachedGallerySamples.filter(s => (s.tags || []).includes('needs-review')).length;
+        if (typeof updateInboxBadge === 'function') {
+            updateInboxBadge(unreviewedCount);
+        }
+        selectedSampleKeys.clear();
+        updateBatchBar();
+        renderFilteredGallery();
+        if (window.showToast) {
+            window.showToast(
+                needsReview ? 'Als Review markiert' : 'Samples freigegeben',
+                `${count} Sample(s) erfolgreich ${needsReview ? 'als ungesichtet markiert' : 'als geprüft verifiziert'}.`
+            );
+        }
+    } catch (err) {
+        alert(`Fehler beim Aktualisieren: ${err.message}`);
+    } finally {
+        if (markReviewBtn) markReviewBtn.disabled = selectedSampleKeys.size === 0;
+        if (markVerifiedBtn) markVerifiedBtn.disabled = selectedSampleKeys.size === 0;
+    }
+}
+
+const batchMarkReviewBtn = document.getElementById('batch-mark-review-btn');
+if (batchMarkReviewBtn) {
+    batchMarkReviewBtn.addEventListener('click', () => batchSetReviewStatusSelected(true));
+}
+const batchMarkVerifiedBtn = document.getElementById('batch-mark-verified-btn');
+if (batchMarkVerifiedBtn) {
+    batchMarkVerifiedBtn.addEventListener('click', () => batchSetReviewStatusSelected(false));
+}
+
+async function toggleSampleReviewStatus(split, sampleId) {
+    const cached = cachedGallerySamples.find(s => s.id === sampleId && s.split === split);
+    const currentlyUnreviewed = cached ? (cached.tags || []).includes('needs-review') : true;
+    const newStatus = !currentlyUnreviewed;
+
+    try {
+        await CTApi.setSampleReviewStatus(split, sampleId, newStatus);
+        if (cached) {
+            cached.tags = (cached.tags || []).filter(t => t !== 'needs-review');
+            if (newStatus) {
+                cached.tags.push('needs-review');
+                cached.tags = cached.tags.filter(t => t !== 'verified');
+            } else {
+                cached.tags.push('verified');
+            }
+        }
+        const unreviewedCount = cachedGallerySamples.filter(s => (s.tags || []).includes('needs-review')).length;
+        if (typeof updateInboxBadge === 'function') {
+            updateInboxBadge(unreviewedCount);
+        }
+        renderFilteredGallery();
+        if (window.showToast) {
+            window.showToast(
+                newStatus ? 'Review angefordert' : 'Sample verifiziert',
+                `Sample ${sampleId} ${newStatus ? 'als TODO / Review markiert.' : 'als geprüft freigegeben.'}`
+            );
+        }
+    } catch (err) {
+        alert(`Fehler: ${err.message}`);
+    }
+}
+window.toggleSampleReviewStatus = toggleSampleReviewStatus;
 
 function getEffectiveGalleryViewMode() {
     const isMobilePortrait = window.matchMedia('(max-width: 768px) and (orientation: portrait)').matches;
@@ -709,6 +801,14 @@ function createSampleCardElement(s) {
         `;
     }).join('');
 
+    const isUnreviewed = (s.tags || []).includes('needs-review');
+    const reviewBadgeHtml = isUnreviewed ? `
+        <span class="sample-badge-review" data-split="${s.split}" data-id="${s.id}" title="Prüfung erforderlich (Klick zum Umschalten)">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            Review
+        </span>
+    ` : '';
+
     card.innerHTML = `
         <div class="swipe-delete-reveal" data-id="${s.id}" data-split="${s.split}" title="${window.t ? window.t('gallery.delete_btn_title') : 'Sample löschen'}">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -726,6 +826,7 @@ function createSampleCardElement(s) {
                 <svg class="sample-boxes-overlay ${showGalleryBoxes ? '' : 'hidden'}" viewBox="0 0 1000 1000" preserveAspectRatio="none">
                     ${boxesSvgHtml}
                 </svg>
+                ${reviewBadgeHtml}
                 <span class="sample-split-tag ${s.split}">${s.split}</span>
                 <span class="sample-thumb-hover-hint">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
@@ -733,7 +834,7 @@ function createSampleCardElement(s) {
                 </span>
                 <span class="sample-count-tag">${s.box_count} Boxen</span>
             </div>
-            <div class="sample-status-bar ${s.box_count > 0 ? '' : 'empty'}" title="${s.box_count > 0 ? 'Annotiert & Kuratiert' : 'Ohne Boxen'}"></div>
+            <div class="sample-status-bar ${isUnreviewed ? 'needs-review' : (s.box_count > 0 ? '' : 'empty')}" title="${isUnreviewed ? 'Prüfung erforderlich (TODO)' : (s.box_count > 0 ? 'Annotiert & Kuratiert' : 'Ohne Boxen')}"></div>
             <div class="sample-card-body">
                 <div class="sample-card-header-row">
                     <div class="sample-card-title" title="${s.id}">${s.id}</div>
@@ -794,6 +895,14 @@ function createSampleCardElement(s) {
         });
     }
 
+    const reviewBadge = card.querySelector('.sample-badge-review');
+    if (reviewBadge) {
+        reviewBadge.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await toggleSampleReviewStatus(s.split, s.id);
+        });
+    }
+
     // Direktes Öffnen bei Klick auf Thumbnail oder Titel
     if (thumbWrap) {
         thumbWrap.addEventListener('click', (e) => {
@@ -849,6 +958,9 @@ function createSampleSmallTileElement(s) {
         return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}35" stroke="${color}" stroke-width="16" rx="4" />`;
     }).join('');
 
+    const isUnreviewed = (s.tags || []).includes('needs-review');
+    const badgeStyle = isUnreviewed ? 'background: #f59e0b; color: #000; font-weight: 800;' : '';
+
     card.innerHTML = `
         <div class="sample-small-thumb-wrap" data-id="${s.id}" data-split="${s.split}">
             <div class="sample-select-checkbox" data-split="${s.split}" data-id="${s.id}" title="Sample auswählen">
@@ -859,7 +971,7 @@ function createSampleSmallTileElement(s) {
                 ${boxesSvgHtml}
             </svg>
             <span class="sample-small-dot ${s.split}" title="Split: ${s.split}"></span>
-            <span class="sample-small-badge">${s.box_count}</span>
+            <span class="sample-small-badge" style="${badgeStyle}">${s.box_count}${isUnreviewed ? ' !' : ''}</span>
         </div>
         <div class="sample-small-footer">
             <span class="sample-small-title" title="${s.id}">${s.id}</span>
@@ -934,6 +1046,13 @@ function createSampleDetailedRowElement(s) {
         return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}35" stroke="${color}" stroke-width="24" />`;
     }).join('');
 
+    const isUnreviewed = (s.tags || []).includes('needs-review');
+    const reviewBadgeHtml = isUnreviewed ? `
+        <span class="sample-badge-review-inline" data-split="${s.split}" data-id="${s.id}" style="background: rgba(245, 158, 11, 0.2); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 4px; padding: 1px 6px; font-size: 0.68rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Prüfung erforderlich (Klick zum Umschalten)">
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--amber);"></span>Review
+        </span>
+    ` : '';
+
     tr.innerHTML = `
         <td style="width: 72px; padding: 6px 10px;">
             <div style="display: flex; align-items: center; gap: 8px;">
@@ -951,6 +1070,7 @@ function createSampleDetailedRowElement(s) {
         <td style="font-weight: 600; font-family: ui-monospace, monospace; color: var(--text-bright);">
             <div style="display: flex; align-items: center; gap: 6px;">
                 <span class="table-sample-name" title="${s.id}">${s.id}</span>
+                ${reviewBadgeHtml}
                 <button class="btn-delete-title-sm" type="button" title="${window.t ? window.t('gallery.delete_btn_title') : 'Sample löschen'}" data-id="${s.id}" data-split="${s.split}">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
                 </button>
@@ -1009,6 +1129,14 @@ function createSampleDetailedRowElement(s) {
     if (thumbBox) thumbBox.addEventListener('click', triggerOpen);
     if (nameEl) nameEl.addEventListener('click', triggerOpen);
 
+    const inlineReviewBadge = tr.querySelector('.sample-badge-review-inline');
+    if (inlineReviewBadge) {
+        inlineReviewBadge.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await toggleSampleReviewStatus(s.split, s.id);
+        });
+    }
+
     tr.addEventListener('click', (e) => {
         if (isSelectModeActive && !e.target.closest('button')) {
             toggleSampleSelection(s.split, s.id);
@@ -1049,6 +1177,13 @@ function createSampleCompactRowElement(s) {
         </span>
     `).join('');
 
+    const isUnreviewed = (s.tags || []).includes('needs-review');
+    const reviewBadgeHtml = isUnreviewed ? `
+        <span class="sample-badge-review-inline" data-split="${s.split}" data-id="${s.id}" style="background: rgba(245, 158, 11, 0.2); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 4px; padding: 1px 5px; font-size: 0.65rem; font-weight: 700; display: inline-flex; align-items: center; gap: 3px; cursor: pointer;" title="Prüfung erforderlich (Klick zum Umschalten)">
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: var(--amber);"></span>Review
+        </span>
+    ` : '';
+
     row.innerHTML = `
         <div class="swipe-delete-reveal" data-id="${s.id}" data-split="${s.split}" title="${window.t ? window.t('gallery.delete_btn_title') : 'Sample löschen'}">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1067,6 +1202,7 @@ function createSampleCompactRowElement(s) {
             <span class="compact-split-dot ${s.split}" title="${s.split}"></span>
             <div class="compact-id-wrap" style="display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0;">
                 <div class="compact-id" title="${s.id}">${s.id}</div>
+                ${reviewBadgeHtml}
                 <button class="btn-delete-title-sm" type="button" title="${window.t ? window.t('gallery.delete_btn_title') : 'Sample löschen'}" data-id="${s.id}" data-split="${s.split}">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
                 </button>
@@ -1123,6 +1259,14 @@ function createSampleCompactRowElement(s) {
     if (openBtn) openBtn.addEventListener('click', handleRowChildClick);
     if (thumbBox) thumbBox.addEventListener('click', handleRowChildClick);
     if (idEl) idEl.addEventListener('click', handleRowChildClick);
+
+    const inlineReviewBadge = row.querySelector('.sample-badge-review-inline');
+    if (inlineReviewBadge) {
+        inlineReviewBadge.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await toggleSampleReviewStatus(s.split, s.id);
+        });
+    }
 
     const smDelBtn = row.querySelector('.btn-delete-title-sm');
     if (smDelBtn) {
@@ -1622,6 +1766,23 @@ async function openSampleInStudio(split, sampleId) {
             if (approveBtn) approveBtn.style.display = isUnreviewed ? 'inline-flex' : 'none';
             if (mobileApproveBtn) mobileApproveBtn.style.display = isUnreviewed ? 'inline-flex' : 'none';
 
+            const reviewBanner = document.getElementById('studio-review-banner');
+            if (reviewBanner) {
+                reviewBanner.style.display = isUnreviewed ? 'flex' : 'none';
+                if (isUnreviewed) {
+                    const bannerText = document.getElementById('studio-review-banner-text');
+                    const queueLen = cachedGallerySamples.filter(s => (s.tags || []).includes('needs-review')).length;
+                    if (bannerText) {
+                        bannerText.innerText = `Sample ${sampleId} (${queueLen} in Review-Queue) – bitte Bounding-Boxes & Labels prüfen.`;
+                    }
+                }
+            }
+
+            const toggleReviewText = document.getElementById('toggle-active-sample-review-text');
+            if (toggleReviewText) {
+                toggleReviewText.innerText = isUnreviewed ? 'Freigeben' : 'Review (TODO)';
+            }
+
             selectComponentBox(0, true);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         };
@@ -1674,6 +1835,8 @@ async function approveCurrentSample() {
             updateInboxBadge(unreviewedRemaining.length);
         }
 
+        const reviewBanner = document.getElementById('studio-review-banner');
+
         // Automatisch nächstes Sample zur Überprüfung laden
         if (unreviewedRemaining.length > 0) {
             const nextSample = unreviewedRemaining[0];
@@ -1683,13 +1846,20 @@ async function approveCurrentSample() {
             } else if (statusDiv) {
                 statusDiv.innerText = nextMsg;
             }
+            if (window.showToast) {
+                window.showToast('Sample freigegeben', `Sample ${id} verifiziert. Lade ${nextSample.id}...`, { duration: 3000 });
+            }
             await openSampleInStudio(nextSample.split, nextSample.id);
         } else {
+            if (reviewBanner) reviewBanner.style.display = 'none';
             const doneMsg = `Sample ${id} freigegeben. Alle Bilder in der Queue wurden geprüft!`;
             if (typeof updateStudioStatus === 'function') {
                 updateStudioStatus(doneMsg, 'ready');
             } else if (statusDiv) {
                 statusDiv.innerText = doneMsg;
+            }
+            if (window.showToast) {
+                window.showToast('Review-Queue abgeschlossen', 'Alle Bilder in der Queue wurden erfolgreich überprüft!');
             }
         }
     } catch (err) {
@@ -1704,7 +1874,20 @@ async function approveCurrentSample() {
 }
 window.approveCurrentSample = approveCurrentSample;
 
-// Listener für Approve Buttons
+async function skipToNextUnreviewedSample() {
+    const unreviewed = cachedGallerySamples.filter(s => (s.tags || []).includes('needs-review'));
+    if (!unreviewed.length) {
+        if (window.showToast) window.showToast('Review-Queue leer', 'Keine weiteren unüberprüften Bilder in der Queue.');
+        return;
+    }
+    const currentId = window.currentActiveSample ? window.currentActiveSample.id : null;
+    let next = unreviewed.find(s => s.id !== currentId);
+    if (!next) next = unreviewed[0];
+    await openSampleInStudio(next.split, next.id);
+}
+window.skipToNextUnreviewedSample = skipToNextUnreviewedSample;
+
+// Listener für Approve & Review Buttons
 const approveBtnEl = document.getElementById('approve-sample-btn');
 if (approveBtnEl) {
     approveBtnEl.addEventListener('click', approveCurrentSample);
@@ -1714,10 +1897,51 @@ if (mobileApproveBtnEl) {
     mobileApproveBtnEl.addEventListener('click', approveCurrentSample);
 }
 
-// Shortcut: Cmd+Enter oder Ctrl+Enter zur schnellen Freigabe
+const studioApproveNextBtn = document.getElementById('btn-studio-approve-next');
+if (studioApproveNextBtn) {
+    studioApproveNextBtn.addEventListener('click', approveCurrentSample);
+}
+const studioSkipNextBtn = document.getElementById('btn-studio-skip-next');
+if (studioSkipNextBtn) {
+    studioSkipNextBtn.addEventListener('click', skipToNextUnreviewedSample);
+}
+
+const toggleActiveReviewBtn = document.getElementById('toggle-active-sample-review-btn');
+if (toggleActiveReviewBtn) {
+    toggleActiveReviewBtn.addEventListener('click', async () => {
+        if (!window.currentActiveSample) return;
+        const { split, id } = window.currentActiveSample;
+        const cached = cachedGallerySamples.find(s => s.id === id && s.split === split);
+        const isCurrentlyUnreviewed = cached ? (cached.tags || []).includes('needs-review') : false;
+        const newStatus = !isCurrentlyUnreviewed;
+
+        await toggleSampleReviewStatus(split, id);
+        window.currentActiveSample.isUnreviewed = newStatus;
+
+        const reviewBanner = document.getElementById('studio-review-banner');
+        if (reviewBanner) reviewBanner.style.display = newStatus ? 'flex' : 'none';
+
+        const toggleReviewText = document.getElementById('toggle-active-sample-review-text');
+        if (toggleReviewText) toggleReviewText.innerText = newStatus ? 'Freigeben' : 'Review (TODO)';
+
+        const approveBtn = document.getElementById('approve-sample-btn');
+        if (approveBtn) approveBtn.style.display = newStatus ? 'inline-flex' : 'none';
+    });
+}
+
+// Shortcut: Cmd+Enter, Ctrl+Enter oder Enter zur schnellen Freigabe
 window.addEventListener('keydown', (e) => {
+    const isEditingText = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+    if (isEditingText) return;
+
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         if (window.currentActiveSample && window.currentActiveSample.isUnreviewed) {
+            e.preventDefault();
+            approveCurrentSample();
+        }
+    } else if (e.key === 'Enter') {
+        const reviewBanner = document.getElementById('studio-review-banner');
+        if (reviewBanner && reviewBanner.style.display !== 'none' && window.currentActiveSample?.isUnreviewed) {
             e.preventDefault();
             approveCurrentSample();
         }

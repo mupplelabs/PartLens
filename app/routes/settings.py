@@ -1,3 +1,4 @@
+from typing import Optional
 from fastapi import APIRouter, HTTPException
 from app.config import (
     LLMSettingsUpdate,
@@ -7,6 +8,14 @@ from app.config import (
 from app.services.token_service import get_token_stats, reset_token_stats
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
+
+def is_valid_model(m: Optional[str]) -> bool:
+    if not m:
+        return False
+    s = m.strip()
+    if not s or s == "__custom__" or s.lower().startswith("lade modelle"):
+        return False
+    return True
 
 @router.get("/llm")
 async def get_llm_settings():
@@ -31,14 +40,6 @@ async def update_llm_settings(update: LLMSettingsUpdate):
         prov = update.provider or update.default_provider
         if prov is not None and prov.strip():
             update_dict["default_provider"] = prov.strip()
-
-        def is_valid_model(m: Optional[str]) -> bool:
-            if not m:
-                return False
-            s = m.strip()
-            if not s or s == "__custom__" or s.lower().startswith("lade modelle"):
-                return False
-            return True
 
         mod = update.model or update.default_model
         if is_valid_model(mod):

@@ -363,6 +363,10 @@ if (galleryUnreviewedBtn) {
             gallerySplitBtns.forEach(b => {
                 if (b.getAttribute('data-split') === currentGallerySplit) b.classList.add('active');
             });
+            const unreviewedCount = cachedGallerySamples.filter(s => (s.tags || []).includes('needs-review')).length;
+            if (unreviewedCount === 0) {
+                galleryUnreviewedBtn.style.display = 'none';
+            }
         } else {
             currentGalleryFilterTag = 'needs-review';
             gallerySplitBtns.forEach(b => b.classList.remove('active'));
@@ -373,10 +377,34 @@ if (galleryUnreviewedBtn) {
     });
 }
 
+function resetGalleryReviewFilter() {
+    currentGalleryFilterTag = null;
+    currentGallerySearch = '';
+    const searchInput = document.getElementById('gallery-search-input');
+    if (searchInput) searchInput.value = '';
+    if (galleryUnreviewedBtn) {
+        galleryUnreviewedBtn.classList.remove('active');
+        const unreviewedCount = cachedGallerySamples.filter(s => (s.tags || []).includes('needs-review')).length;
+        if (unreviewedCount === 0) {
+            galleryUnreviewedBtn.style.display = 'none';
+        }
+    }
+    gallerySplitBtns.forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-split') === currentGallerySplit);
+    });
+    galleryCurrentPage = 1;
+    renderGalleryClassFilters(cachedGallerySamples);
+    renderFilteredGallery();
+}
+window.resetGalleryReviewFilter = resetGalleryReviewFilter;
+
 function filterGalleryByUnreviewed() {
     currentGalleryFilterTag = 'needs-review';
     gallerySplitBtns.forEach(b => b.classList.remove('active'));
-    if (galleryUnreviewedBtn) galleryUnreviewedBtn.classList.add('active');
+    if (galleryUnreviewedBtn) {
+        galleryUnreviewedBtn.style.display = 'inline-flex';
+        galleryUnreviewedBtn.classList.add('active');
+    }
     galleryCurrentPage = 1;
     renderFilteredGallery();
 }
@@ -385,7 +413,13 @@ window.filterGalleryByUnreviewed = filterGalleryByUnreviewed;
 gallerySplitBtns.forEach(btn => {
     btn.addEventListener('click', () => {
         currentGalleryFilterTag = null;
-        if (galleryUnreviewedBtn) galleryUnreviewedBtn.classList.remove('active');
+        if (galleryUnreviewedBtn) {
+            galleryUnreviewedBtn.classList.remove('active');
+            const unreviewedCount = cachedGallerySamples.filter(s => (s.tags || []).includes('needs-review')).length;
+            if (unreviewedCount === 0) {
+                galleryUnreviewedBtn.style.display = 'none';
+            }
+        }
         gallerySplitBtns.forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentGallerySplit = btn.getAttribute('data-split');
@@ -1537,13 +1571,32 @@ function renderFilteredGallery() {
 
     if (filtered.length === 0) {
         grid.className = 'gallery-grid';
-        grid.innerHTML = `
-            <div style="grid-column: 1 / -1; text-align: center; padding: 48px 16px; color: var(--muted); background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius-lg);">
-                <div style="display: flex; justify-content: center; margin-bottom: 12px; color: var(--muted);"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></div>
-                <strong style="color: var(--text); font-size: 1rem; display: block; margin-bottom: 4px;">${window.t ? window.t('gallery.empty_title') : 'Keine Datensätze gefunden'}</strong>
-                <span>${window.t ? window.t('gallery.empty_desc') : 'Keine Samples für die aktuelle Filterauswahl vorhanden.'}</span>
-            </div>
-        `;
+        if (currentGalleryFilterTag === 'needs-review') {
+            grid.innerHTML = `
+                <div style="grid-column: 1 / -1; text-align: center; padding: 48px 16px; color: var(--muted); background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius-lg);">
+                    <div style="display: flex; justify-content: center; margin-bottom: 12px; color: #10b981;">
+                        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                    </div>
+                    <strong style="color: var(--text); font-size: 1.05rem; display: block; margin-bottom: 6px;">Inbox ist leer – Alle Reviews erledigt!</strong>
+                    <span style="display: block; margin-bottom: 16px; color: var(--text-secondary); font-size: 0.85rem;">Es stehen zurzeit keine weiteren unüberprüften Bilder zur Sichtung an.</span>
+                    <button type="button" class="btn btn-primary" onclick="resetGalleryReviewFilter()" style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 16px; font-weight: 600; margin: 0 auto; cursor: pointer;">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                        <span>Filter zurücksetzen &amp; alle Bilder anzeigen</span>
+                    </button>
+                </div>
+            `;
+        } else {
+            grid.innerHTML = `
+                <div style="grid-column: 1 / -1; text-align: center; padding: 48px 16px; color: var(--muted); background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius-lg);">
+                    <div style="display: flex; justify-content: center; margin-bottom: 12px; color: var(--muted);"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></div>
+                    <strong style="color: var(--text); font-size: 1rem; display: block; margin-bottom: 4px;">${window.t ? window.t('gallery.empty_title') : 'Keine Datensätze gefunden'}</strong>
+                    <span style="display: block; margin-bottom: 14px;">${window.t ? window.t('gallery.empty_desc') : 'Keine Samples für die aktuelle Filterauswahl vorhanden.'}</span>
+                    <button type="button" class="btn btn-secondary" onclick="resetGalleryReviewFilter()" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; font-size: 0.8rem; margin: 0 auto; cursor: pointer;">
+                        <span>Filter zurücksetzen</span>
+                    </button>
+                </div>
+            `;
+        }
         if (paginationBar) paginationBar.style.display = 'none';
         return;
     }

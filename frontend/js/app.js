@@ -493,7 +493,10 @@ function updateInboxBadge(unreviewedCount = 0) {
     }
 
     if (galleryUnreviewedBtn) {
-        if (unreviewedCount > 0) {
+        const isFilterActive = galleryUnreviewedBtn.classList.contains('active') ||
+            (typeof currentGalleryFilterTag !== 'undefined' && currentGalleryFilterTag === 'needs-review');
+
+        if (unreviewedCount > 0 || isFilterActive) {
             galleryUnreviewedBtn.style.display = 'inline-flex';
             if (galleryUnreviewedText) galleryUnreviewedText.innerText = `Inbox (${unreviewedCount})`;
         } else {
